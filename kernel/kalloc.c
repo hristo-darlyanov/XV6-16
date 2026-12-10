@@ -21,13 +21,18 @@ struct run {
 struct {
   struct spinlock lock;
   struct run *freelist;
+  struct run *superlist;
 } kmem;
+
+#define SUPERSTART (PHYSTOP - 4 * SUPERPGSIZE)
 
 void
 kinit()
 {
   initlock(&kmem.lock, "kmem");
-  freerange(end, (void *)PHYSTOP);
+  freerange(end, (void *)SUPERSTART);
+  for (uint64 pa = SUPERSTART; pa < PHYSTOP; pa += SUPERPGSIZE)
+    superfree((void *)pa);
 }
 
 void
@@ -48,7 +53,8 @@ kfree(void *pa)
 {
   struct run *r;
 
-  if (((uint64)pa % PGSIZE) != 0 || (char *)pa < end || (uint64)pa >= PHYSTOP)
+  if (((uint64)pa % PGSIZE) != 0 || (char *)pa < end ||
+      (uint64)pa >= SUPERSTART)
     panic("kfree");
 
   // Fill with junk to catch dangling refs.
@@ -79,4 +85,29 @@ kalloc(void)
   if (r)
     memset((char *)r, 5, PGSIZE); // fill with junk
   return (void *)r;
+}
+
+void
+superfree(void *pa)
+{
+  if ((uint64)pa % SUPERPGSIZE || (uint64)pa < SUPERSTART ||
+      (uint64)pa >= PHYSTOP)
+    panic("superfree");
+
+  struct run *r = pa;
+  acquire(&kmem.lock);
+  r->next = kmem.superlist;
+  kmem.superlist = r;
+  release(&kmem.lock);
+}
+
+void *
+superalloc(void)
+{
+  acquire(&kmem.lock);
+  struct run *r = kmem.superlist;
+  if (r)
+    kmem.superlist = r->next;
+  release(&kmem.lock);
+  return r;
 }

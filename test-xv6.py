@@ -194,6 +194,17 @@ def test_crash():
     test_forphan()
     test_dorphan()
 
+def test_superpages():
+    q = QEMU(True)
+    try:
+        q.monitor(r'^\$ $', timeout=60)
+        q.cmd("superpages\n")
+        q.monitor(r'^superpages: OK\s*$', timeout=60)
+    except SystemExit:
+        print(q.output, end="")
+        raise
+    q.stop()
+
 def test_usertests(test=""):
     timeout = 600
     opt = ""

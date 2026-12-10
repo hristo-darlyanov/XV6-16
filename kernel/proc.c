@@ -243,11 +243,14 @@ growproc(int n)
     if (sz + n > TRAPFRAME) {
       return -1;
     }
-    if ((sz = uvmalloc(p->pagetable, sz, sz + n, PTE_W)) == 0) {
+    if ((sz = uvmalloc(p->pagetable, sz, sz + n, PTE_W, n >= SUPERPGSIZE)) ==
+        0) {
       return -1;
     }
   } else if (n < 0) {
     sz = uvmdealloc(p->pagetable, sz, sz + n);
+    if (sz == (uint64)-1)
+      return -1;
   }
   p->sz = sz;
   return 0;
